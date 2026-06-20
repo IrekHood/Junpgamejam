@@ -1,5 +1,6 @@
 import pygame
 import math
+import random
 from constants import *
 
 
@@ -99,3 +100,56 @@ def circle_rect_collision(circle_pos, radius, rect: pygame.Rect):
     dy = cy - closest_y
 
     return (dx * dx + dy * dy) <= radius * radius
+
+def angle_from_vector(vector):
+    angle = math.degrees(math.atan2(-vector.y, vector.x))
+    return angle % 360
+
+def random_point_in_polygon(polygon):
+    """
+    polygon: list of (x, y) points
+    returns: random (x, y) inside polygon
+    """
+
+    # bounding box
+    xs = [p[0] for p in polygon]
+    ys = [p[1] for p in polygon]
+
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+
+    while True:
+        point = pygame.Vector2(
+            random.uniform(min_x, max_x),
+            random.uniform(min_y, max_y)
+        )
+
+        if point_in_polygon(point, polygon):
+            return point
+
+
+def point_in_polygon(point, polygon):
+    """
+    Ray casting algorithm
+    """
+    inside = False
+
+    x, y = point
+
+    j = len(polygon) - 1
+
+    for i in range(len(polygon)):
+        xi, yi = polygon[i]
+        xj, yj = polygon[j]
+
+        intersect = (
+            ((yi > y) != (yj > y)) and
+            (x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+        )
+
+        if intersect:
+            inside = not inside
+
+        j = i
+
+    return inside

@@ -49,7 +49,7 @@ class SplashParticle:
             self.radius -= self.size_alpha
         if self.drag:
             self.vel -= self.drag * dt
-            if self.vel <  0:
+            if self.vel < 0:
                 self.vel = 0
                 self.drag = 0
 
@@ -63,7 +63,7 @@ class SplashParticle:
             rect = pygame.rect.Rect(int(self.loc[0]), int(self.loc[1]), self.radius, self.radius)
             pygame.draw.rect(screen, self.color, rect)
         elif self.shape == "line":
-            pygame.draw.line(screen, self.color, self.loc, [self.loc[0] + self.dir[0] * float(self.radius), self.loc[1] + self.dir[1] * float(self.radius)], 4)
+            pygame.draw.line(screen, self.color, self.loc, [self.loc[0] + self.dir[0] * float(self.radius), self.loc[1] + self.dir[1] * float(self.radius)], 1)
 
 class Map():
     def __init__(self, sprite, offset):
@@ -168,7 +168,7 @@ class Ability_dile(pygame.sprite.Sprite):
 class Fire_attack():
     def __init__(self):
         self.epicenter = (0, 0)
-        self.dist_from_player = 3
+        self.dist_from_player = 7
         self.damage = 30
         self.shape_poligon = None
         self.world_poligon = None
@@ -179,8 +179,49 @@ class Fire_attack():
         self.duration = 200
         self.duration_cooldown = 0
         self.offset = None
+        self.prev_player_pos = None
 
-    def update(self, player_pos, list_of_enemies):
+
+    def manage_particles(self, player_pos, dt):
+        if self.prev_player_pos is None:
+            self.prev_player_pos = player_pos
+
+            # manage particles
+        delete_list = []
+        for particle in self.particles_list:
+            if particle.update(dt):
+                delete_list.append(particle)
+            particle.loc[0] += - player_pos[0] + self.prev_player_pos[0]
+            particle.loc[1] += - player_pos[1] + self.prev_player_pos[1]
+
+        for particle in delete_list:
+            self.particles_list.remove(particle)
+
+        if player_pos[0] - self.prev_player_pos[0] or player_pos[1] - self.prev_player_pos[1]:
+            self.prev_player_pos = player_pos
+
+    def create_particles(self, game_surface):
+        # create particles
+        for i in range(10):
+            dir = angle_from_vector(pygame.Vector2(self.epicenter[0] - game_surface.get_width() / 2,
+                                                   self.epicenter[1] - game_surface.get_height() / 2)) + 90  # offest
+            diff = 45
+
+            self.particles_list.append(
+                SplashParticle(list(self.epicenter), random.randint(100, 170), 2, random.randint(5, 15),
+                               dir1=int(dir - diff), dir2=int(dir + diff), color=(230, 0, 0), scndcolor=(255, 230, 230),
+                               change_color=True))
+            if i % 3:
+                self.particles_list.append(SplashParticle(list(self.epicenter), random.randint(100, 170), 2,
+                                                          random.randint(5, 15), dir1=int(dir - diff),
+                                                          dir2=int(dir + diff), color=(179, 49, 16),
+                                                          scndcolor=(235, 134, 108),
+                                                          change_color=True, drag=1))
+                self.particles_list.append(SplashParticle(list(self.epicenter), random.randint(100, 170), 2,
+                                                          random.randint(5, 15), dir1=int(dir - diff),
+                                                          dir2=int(dir + diff), color=(100, 0, 0), drag=1))
+
+    def update(self, player_pos, list_of_enemies, game_surface, dt):
 
         # update collision loc
         if self.offset is None:
@@ -191,13 +232,19 @@ class Fire_attack():
                 for enemy in list_of_enemies:
                     if polygon_rect_collision(self.world_poligon, enemy.rect):
                         enemy.hit(self.damage)
+            self.create_particles(game_surface)
 
+
+        self.manage_particles(player_pos, dt)
 
         if pygame.time.get_ticks() - self.duration_cooldown > self.duration:
             self.offset = None
             self.world_poligon = None
 
     def draw(self, game_surface):
+
+        for particle in self.particles_list:
+            particle.draw(game_surface)
 
         if self.world_poligon and DEBUG:
             pygame.draw.circle(game_surface, (200, 200, 0), self.epicenter, 2)
@@ -210,8 +257,8 @@ class Fire_attack():
             dir_vect = dir_vect.normalize()
             self.epicenter = (game_surface.get_width()/2 + dir_vect.x * self.dist_from_player, game_surface.get_height()/2 + dir_vect.y * self.dist_from_player)
             # calculate collision poligon
-            self.shape_poligon = [(self.epicenter[0] + dir_vect.y * 10, self.epicenter[1] - dir_vect.x * 10),
-                                    (self.epicenter[0] - dir_vect.y * 10, self.epicenter[1] + dir_vect.x * 10),
+            self.shape_poligon = [(self.epicenter[0] + dir_vect.y * 7, self.epicenter[1] - dir_vect.x * 7),
+                                    (self.epicenter[0] - dir_vect.y * 7, self.epicenter[1] + dir_vect.x * 7),
                                     (self.epicenter[0] - dir_vect.y * 30 + dir_vect.x * 30, self.epicenter[1] + dir_vect.x * 30 + dir_vect.y * 30),
                                     (self.epicenter[0] + dir_vect.y * 30 + dir_vect.x * 30, self.epicenter[1] - dir_vect.x * 30 + dir_vect.y * 30)]
 
@@ -243,8 +290,36 @@ class Earth_attack():
         self.duration = 200
         self.duration_cooldown = 0
         self.offset = None
+        self.prev_player_pos = None
 
-    def update(self, player_pos, list_of_enemies):
+    def manage_particles(self, player_pos, dt):
+        if self.prev_player_pos is None:
+            self.prev_player_pos = player_pos
+
+            # manage particles
+        delete_list = []
+        for particle in self.particles_list:
+            if particle.update(dt):
+                delete_list.append(particle)
+            particle.loc[0] += - player_pos[0] + self.prev_player_pos[0]
+            particle.loc[1] += - player_pos[1] + self.prev_player_pos[1]
+
+        for particle in delete_list:
+            self.particles_list.remove(particle)
+
+        if player_pos[0] - self.prev_player_pos[0] or player_pos[1] - self.prev_player_pos[1]:
+            self.prev_player_pos = player_pos
+
+    def create_particles(self, game_surface):
+        # create particles
+        for i in range(5):
+            shade_of_gray = random.randint(0, 60)
+            self.particles_list.append(
+                SplashParticle(random_point_in_polygon(self.world_poligon), random.randint(30, 70), random.randint(3, 6), random.randint(5, 15),
+                               dir1=0, dir2=360, color=(62 + shade_of_gray, 39 + shade_of_gray, 35 + shade_of_gray), drag=400, shape="square"))
+
+
+    def update(self, player_pos, list_of_enemies, game_surface, dt):
 
         # update collision loc
         if self.offset is None:
@@ -256,12 +331,19 @@ class Earth_attack():
                     if polygon_rect_collision(self.world_poligon, enemy.rect):
                         enemy.hit(self.damage)
 
+            self.create_particles(game_surface)
+
+        self.manage_particles(player_pos, dt)
 
         if pygame.time.get_ticks() - self.duration_cooldown > self.duration:
             self.offset = None
             self.world_poligon = None
 
     def draw(self, game_surface):
+        for particle in self.particles_list:
+            particle.draw(game_surface)
+
+
         if self.world_poligon and DEBUG:
             pygame.draw.circle(game_surface, (200, 200, 0), self.epicenter, 2)
             pygame.draw.polygon(game_surface, (255, 0, 0), self.world_poligon, 1)
@@ -295,19 +377,52 @@ class Earth_attack():
 class Lightning_attack():
     def __init__(self):
         self.epicenter = (0, 0)
-        self.dist_from_player = 200
+        self.dist_from_player = 120
         self.damage = 50
         self.shape_poligon = None
         self.world_poligon = None
         self.particles_count = 20
         self.particles_list = []
-        self.delay = 2000  # in milliseconds
+        self.delay = 200  # in milliseconds
         self.delay_cooldown = 0
         self.duration = 200
         self.duration_cooldown = 0
         self.offset = None
+        self.prev_player_pos = None
+        self.laser_color = (0, 250, 0)
+        self.inside_color = (250, 255, 250)
+    def manage_particles(self, player_pos, dt):
+        if self.prev_player_pos is None:
+            self.prev_player_pos = player_pos
 
-    def update(self, player_pos, list_of_enemies):
+            # manage particles
+        delete_list = []
+        for particle in self.particles_list:
+            if particle.update(dt):
+                delete_list.append(particle)
+            particle.loc[0] += - player_pos[0] + self.prev_player_pos[0]
+            particle.loc[1] += - player_pos[1] + self.prev_player_pos[1]
+
+        for particle in delete_list:
+            self.particles_list.remove(particle)
+
+        if player_pos[0] - self.prev_player_pos[0] or player_pos[1] - self.prev_player_pos[1]:
+            self.prev_player_pos = player_pos
+
+    def create_particles(self, game_surface):
+        # create particles
+        for i in range(20):
+            dir_vector = pygame.Vector2(self.epicenter[0] - game_surface.get_width() / 2,self.epicenter[1] - game_surface.get_height() / 2).normalize()
+            direction = int(angle_from_vector(dir_vector) + 90)  # offest
+
+            distance = random.randint(6, self.dist_from_player)
+            part_pos = [game_surface.get_width() / 2 + dir_vector.x * distance, game_surface.get_height() / 2 + dir_vector.y * distance]
+            lifespan = random.randint(10, 20)
+
+            self.particles_list.append(SplashParticle(part_pos, 15, 2, lifespan, color=self.laser_color))
+            self.particles_list.append(SplashParticle(part_pos, 15, 1, lifespan, color=self.inside_color))
+
+    def update(self, player_pos, list_of_enemies, game_surface, dt):
 
         # update collision loc
         if self.offset is None:
@@ -320,11 +435,22 @@ class Lightning_attack():
                         enemy.hit(self.damage)
 
 
+
+        self.manage_particles(player_pos, dt)
+
         if pygame.time.get_ticks() - self.duration_cooldown > self.duration:
             self.offset = None
             self.world_poligon = None
 
     def draw(self, game_surface):
+
+        for particle in self.particles_list:
+            particle.draw(game_surface)
+
+        if self.world_poligon:
+            pygame.draw.line(game_surface, self.laser_color, self.world_poligon[0], self.world_poligon[1], 3)
+            pygame.draw.line(game_surface, self.inside_color, self.world_poligon[0], self.world_poligon[1], 1)
+
         if self.world_poligon and DEBUG:
             pygame.draw.circle(game_surface, (200, 200, 0), self.epicenter, 2)
 
@@ -343,6 +469,9 @@ class Lightning_attack():
                                   centre]
 
             self.world_poligon = list(self.shape_poligon)
+
+            # spawn particles
+            self.create_particles(game_surface)
 
 
             # do delay
@@ -371,8 +500,41 @@ class Water_attack():
         self.duration = 4
         self.duration_cooldown = 0
         self.offset = None
+        self.prev_player_pos = None
+        self.projectile_color = (79, 195, 247)
+        self.projectile_outline = (130, 243, 255)
 
-    def update(self, player_pos, list_of_enemies):
+    def manage_particles(self, player_pos, dt):
+        if self.prev_player_pos is None:
+            self.prev_player_pos = player_pos
+
+            # manage particles
+        delete_list = []
+        for particle in self.particles_list:
+            if particle.update(dt):
+                delete_list.append(particle)
+            particle.loc[0] += - player_pos[0] + self.prev_player_pos[0]
+            particle.loc[1] += - player_pos[1] + self.prev_player_pos[1]
+
+        for particle in delete_list:
+            self.particles_list.remove(particle)
+
+        if player_pos[0] - self.prev_player_pos[0] or player_pos[1] - self.prev_player_pos[1]:
+            self.prev_player_pos = player_pos
+
+    def create_particles(self, part_pos, part_dir):
+
+        direction = int(angle_from_vector(pygame.Vector2(-part_dir[0], -part_dir[1]))) + 90
+        spread = 90
+
+        # create particles
+        if pygame.time.get_ticks() % 400:
+            self.particles_list.append(
+                SplashParticle(list(part_pos), random.randint(10, 17), 2, random.randint(5, 15),
+                               dir1=direction - spread, dir2=direction + spread, color=self.projectile_color, scndcolor=self.projectile_outline,
+                               change_color=True))
+
+    def update(self, player_pos, list_of_enemies, game_surface, dt):
 
         # update collision loc
         if self.offset is None:
@@ -382,9 +544,15 @@ class Water_attack():
             projectile[0][0] = projectile[0][0] + projectile[1][0] - player_pos[0] + self.offset[0]
             projectile[0][1] = projectile[0][1] + projectile[1][1] - player_pos[1] + self.offset[1]
 
+            #spawn some particles
+            self.create_particles(projectile[0], projectile[1])
+
+
             for enemy in list_of_enemies:
                 if circle_rect_collision(projectile[0], self.projectile_size, enemy.rect):
                     enemy.hit(self.damage)
+
+        self.manage_particles(player_pos, dt)
 
         if player_pos[0] - self.offset[0] or player_pos[1] - self.offset[1]:
             self.offset = player_pos
@@ -392,6 +560,14 @@ class Water_attack():
 
 
     def draw(self, game_surface):
+
+        for particle in self.particles_list:
+            particle.draw(game_surface)
+
+        for i in self.projectiles:
+            pygame.draw.circle(game_surface, self.projectile_color, i[0], self.projectile_size)
+            pygame.draw.circle(game_surface, self.projectile_outline, i[0], self.projectile_size, 1)
+
         if DEBUG:
             pygame.draw.circle(game_surface, (200, 200, 0), self.epicenter, 2)
             for projectile in self.projectiles:
@@ -482,7 +658,7 @@ class Player(pygame.sprite.Sprite):
 
         for attack in self.attacks:
             if attack:
-                attack.update(self.rect.center, enemies)
+                attack.update(self.rect.center, enemies, game_surface, dt)
 
         self.attacks[self.attack_index].input(game_surface, display_surface)
 
