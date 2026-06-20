@@ -1,0 +1,501 @@
+import pygame
+import math
+import random
+from functions import *
+from constants import *
+
+
+class SplashParticle:
+    def __init__(self, loc: list, vel: int, radius: int, frames: int, dir1: int = 0, dir2: int = 0, color: tuple = (255, 255, 255), scndcolor: tuple = (0, 0, 255), change_color: bool = False, shape: str = "circle", gravity: int = 0, drag: int = 0, time_change: bool = False):
+        self.loc = loc
+        self.vel = vel
+        if dir1 == 0 and dir2 == 0:
+            ange = math.radians(random.randint(0, 360))
+            self.dir = [math.sin(ange), math.cos(ange)]
+        else:
+            ange = math.radians(random.randint(dir1, dir2))
+            self.dir = [math.sin(ange), math.cos(ange)]
+        self.radius = radius
+        self.frames = frames
+        self.color = list(color)
+        self.shape = shape
+        self.gravity = gravity
+        self.drag = drag
+        self.time_change = time_change
+        self.scndcolor = scndcolor
+        self.change_color = change_color
+        self.color_alpha = [(self.scndcolor[0] - self.color[0])/self.frames, (self.scndcolor[1] - self.color[1])/self.frames, (self.scndcolor[2] - self.color[2])/self.frames]
+        self.size_alpha = self.radius / self.frames
+
+    def update(self, dt):
+        self.loc[0] += self.vel * self.dir[0] * dt
+        self.loc[1] += self.vel * self.dir[1] * dt
+        self.frames -= 1
+        if self.frames <= 0:
+            return True
+        if self.change_color:
+            self.color[0] += self.color_alpha[0]
+            self.color[1] += self.color_alpha[1]
+            self.color[2] += self.color_alpha[2]
+        if self.color[0] < 0:
+            self.color[0] = 0
+        if self.color[1] < 0:
+            self.color[1] = 0
+        if self.color[2] < 0:
+            self.color[2] = 0
+        if not self.dir[1] > 4:
+            self.dir[1] += self.gravity/20
+        if self.time_change:
+            self.radius -= self.size_alpha
+        if self.drag:
+            self.vel -= self.drag * dt
+            if self.vel <  0:
+                self.vel = 0
+                self.drag = 0
+
+
+        return False
+
+    def draw(self, screen):
+        if self.shape == "circle":
+            pygame.draw.circle(screen, self.color, self.loc, self.radius)
+        elif self.shape == "square":
+            rect = pygame.rect.Rect(int(self.loc[0]), int(self.loc[1]), self.radius, self.radius)
+            pygame.draw.rect(screen, self.color, rect)
+        elif self.shape == "line":
+            pygame.draw.line(screen, self.color, self.loc, [self.loc[0] + self.dir[0] * float(self.radius), self.loc[1] + self.dir[1] * float(self.radius)], 4)
+
+class Map():
+    def __init__(self, sprite, offset):
+        self.offset = (0, 0)
+        self.sprite = sprite
+        self.begin_offset = self.sprite.width/2 - 192/2 + offset, self.sprite.height/2 - 108/2 + offset # makes shure, taht the player starts at the centre
+
+    def update(self, player_pos):
+        self.offset = player_pos
+
+    def draw(self, screen):
+        screen.blit(self.sprite, (-self.begin_offset[0] - self.offset[0], -self.begin_offset[1] - self.offset[1]))
+
+
+class Ability_dile(pygame.sprite.Sprite):
+    def __init__(self, sprite, cover_radius, dist_from_RB_side=3):
+        pygame.sprite.Sprite.__init__(self)
+        self.sprite = sprite
+        self.cover_radius = cover_radius
+        self.dist_from_RB_side = dist_from_RB_side
+        self.rotating_cover = False
+        self.angle = 0
+        self.prev_angle = 0
+        self.begin_angle = 0
+        self.cutout_angle = 90
+
+    def calculate_mult(self, game_surface, display_surface):
+        # calculate how much to stretch the game surface to fit the entirety of the display surface
+        mult_x = display_surface.get_width() / game_surface.get_width()
+        mult_y = display_surface.get_height() / game_surface.get_height()
+        dest = (0, 0)
+        mult = 0
+        if mult_x > mult_y:
+            mult = mult_x
+        else:
+            mult = mult_y
+
+        return mult
+
+    def draw(self, game_surface, display_surface):
+
+        # calculate how much to stretch the game surface to fit the entirety of the display surface
+        mult = self.calculate_mult(game_surface, display_surface)
+
+        # calculate how mutch of the game screen is going to be cut off on the sides for anchored widgets
+        drawing_game_rect = game_surface.get_rect().scale_by(mult, mult)
+        hidden_game_sides = ((drawing_game_rect.width / 2 - display_surface.get_width() / 2) / mult,
+                             (drawing_game_rect.height / 2 - display_surface.get_height() / 2) / mult)
+
+        # anchor spinning disc to right bottom
+
+        disc_pos = (game_surface.get_width() - hidden_game_sides[0] - self.dist_from_RB_side - self.sprite.width,
+                    game_surface.get_height() - hidden_game_sides[1] - self.dist_from_RB_side - self.sprite.height)
+        game_surface.blit(self.sprite, disc_pos)
+
+        # draw the cover
+        cover_pos = (game_surface.get_width() - hidden_game_sides[0] - self.dist_from_RB_side - self.sprite.width / 2,
+                     game_surface.get_height() - hidden_game_sides[1] - self.dist_from_RB_side - self.sprite.height / 2)
+        pygame.draw.polygon(game_surface, (229, 150, 44),
+                            pacman_points(cover_pos, 100, math.degrees(self.angle), self.cutout_angle, self.cover_radius))
+        pygame.draw.polygon(game_surface, (255, 218, 69),
+                            pacman_points(cover_pos, 1000, math.degrees(self.angle), self.cutout_angle, self.cover_radius), 3)
+
+    def update(self, game_surface, display_surface):
+
+        mult = self.calculate_mult(game_surface, display_surface)
+
+        # rotate the disc based on mouse
+
+        x = display_surface.get_width() - (self.cover_radius + 3) * mult
+        y = display_surface.get_height() - (self.cover_radius + 3) * mult
+        dx = pygame.mouse.get_pos()[0] - x
+        dy = pygame.mouse.get_pos()[1] - y
+
+        if pygame.mouse.get_pressed()[2] and pygame.mouse.get_pos()[
+            0] > display_surface.get_width() - self.cover_radius * 2.2 * mult and pygame.mouse.get_pos()[
+            1] > display_surface.get_height() - self.cover_radius * 2.2 * mult:
+
+            if not self.rotating_cover:
+                # handling rotating the cover
+                self.prev_angle = self.angle
+
+                self.begin_angle = math.atan2(dy, dx)
+
+            self.rotating_cover = True
+
+            current_angle = math.atan2(dy, dx)
+
+            delta = angle_diff(current_angle, self.begin_angle)
+
+            out_angle = self.prev_angle + delta
+            if out_angle > math.pi:
+                out_angle = out_angle - 2 * math.pi
+            elif out_angle < -math.pi:
+                out_angle = out_angle + 2 * math.pi
+
+            self.angle = out_angle
+        else:
+            self.rotating_cover = False
+
+
+class Fire_attack():
+    def __init__(self):
+        self.epicenter = (0, 0)
+        self.dist_from_player = 3
+        self.damage = 30
+        self.shape_poligon = None
+        self.world_poligon = None
+        self.particles_count = 20
+        self.particles_list = []
+        self.delay = 2000  # in milliseconds
+        self.delay_cooldown = 0
+        self.duration = 200
+        self.duration_cooldown = 0
+        self.offset = None
+
+    def update(self, player_pos, list_of_enemies):
+
+        # update collision loc
+        if self.offset is None:
+            self.offset = player_pos
+        elif self.shape_poligon and self.world_poligon:
+            for i, point in enumerate(self.shape_poligon):
+                self.world_poligon[i] = point[0] - player_pos[0] + self.offset[0], point[1] - player_pos[1] + self.offset[1]
+                for enemy in list_of_enemies:
+                    if polygon_rect_collision(self.world_poligon, enemy.rect):
+                        enemy.hit(self.damage)
+
+
+        if pygame.time.get_ticks() - self.duration_cooldown > self.duration:
+            self.offset = None
+            self.world_poligon = None
+
+    def draw(self, game_surface):
+
+        if self.world_poligon and DEBUG:
+            pygame.draw.circle(game_surface, (200, 200, 0), self.epicenter, 2)
+            pygame.draw.polygon(game_surface, (255, 0, 0), self.world_poligon, 1)
+
+    def start_attack(self, game_surface, display_surface):
+        dir_vect = pygame.Vector2(pygame.mouse.get_pos()[0] - display_surface.get_width()/2, pygame.mouse.get_pos()[1] - display_surface.get_height()/2)
+        if dir_vect.length() > 0:
+            # do math
+            dir_vect = dir_vect.normalize()
+            self.epicenter = (game_surface.get_width()/2 + dir_vect.x * self.dist_from_player, game_surface.get_height()/2 + dir_vect.y * self.dist_from_player)
+            # calculate collision poligon
+            self.shape_poligon = [(self.epicenter[0] + dir_vect.y * 10, self.epicenter[1] - dir_vect.x * 10),
+                                    (self.epicenter[0] - dir_vect.y * 10, self.epicenter[1] + dir_vect.x * 10),
+                                    (self.epicenter[0] - dir_vect.y * 30 + dir_vect.x * 30, self.epicenter[1] + dir_vect.x * 30 + dir_vect.y * 30),
+                                    (self.epicenter[0] + dir_vect.y * 30 + dir_vect.x * 30, self.epicenter[1] - dir_vect.x * 30 + dir_vect.y * 30)]
+
+            self.world_poligon = list(self.shape_poligon)
+
+
+            # do delay
+            self.delay_cooldown = pygame.time.get_ticks()
+            self.duration_cooldown = pygame.time.get_ticks()
+
+    def input(self, game_surface, display_surface):
+        if pygame.time.get_ticks() - self.delay_cooldown > self.delay:
+            if pygame.mouse.get_pressed()[0]:
+                # start attacking
+                 self.start_attack(game_surface, display_surface)
+
+
+class Earth_attack():
+    def __init__(self):
+        self.epicenter = (0, 0)
+        self.dist_from_player = 3
+        self.damage = 30
+        self.shape_poligon = None
+        self.world_poligon = None
+        self.particles_count = 20
+        self.particles_list = []
+        self.delay = 2000  # in milliseconds
+        self.delay_cooldown = 0
+        self.duration = 200
+        self.duration_cooldown = 0
+        self.offset = None
+
+    def update(self, player_pos, list_of_enemies):
+
+        # update collision loc
+        if self.offset is None:
+            self.offset = player_pos
+        elif self.shape_poligon and self.world_poligon:
+            for i, point in enumerate(self.shape_poligon):
+                self.world_poligon[i] = point[0] - player_pos[0] + self.offset[0], point[1] - player_pos[1] + self.offset[1]
+                for enemy in list_of_enemies:
+                    if polygon_rect_collision(self.world_poligon, enemy.rect):
+                        enemy.hit(self.damage)
+
+
+        if pygame.time.get_ticks() - self.duration_cooldown > self.duration:
+            self.offset = None
+            self.world_poligon = None
+
+    def draw(self, game_surface):
+        if self.world_poligon and DEBUG:
+            pygame.draw.circle(game_surface, (200, 200, 0), self.epicenter, 2)
+            pygame.draw.polygon(game_surface, (255, 0, 0), self.world_poligon, 1)
+
+    def start_attack(self, game_surface, display_surface):
+        dir_vect = pygame.Vector2(pygame.mouse.get_pos()[0] - display_surface.get_width()/2, pygame.mouse.get_pos()[1] - display_surface.get_height()/2)
+        if dir_vect.length() > 0:
+            # do math
+            dir_vect = dir_vect.normalize()
+            self.epicenter = (game_surface.get_width()/2 + dir_vect.x * self.dist_from_player, game_surface.get_height()/2 + dir_vect.y * self.dist_from_player)
+            # calculate collision poligon
+            self.shape_poligon = ((self.epicenter[0] + dir_vect.y * 20, self.epicenter[1] - dir_vect.x * 20),
+                                      (self.epicenter[0] - dir_vect.y * 20, self.epicenter[1] + dir_vect.x * 20),
+                                      (self.epicenter[0] - dir_vect.y * 20 + dir_vect.x * 30, self.epicenter[1] + dir_vect.x * 20 + dir_vect.y * 30),
+                                      (self.epicenter[0] + dir_vect.y * 20 + dir_vect.x * 30, self.epicenter[1] - dir_vect.x * 20 + dir_vect.y * 30))
+
+            self.world_poligon = list(self.shape_poligon)
+
+
+            # do delay
+            self.delay_cooldown = pygame.time.get_ticks()
+            self.duration_cooldown = pygame.time.get_ticks()
+
+    def input(self, game_surface, display_surface):
+        if pygame.time.get_ticks() - self.delay_cooldown > self.delay:
+            if pygame.mouse.get_pressed()[0]:
+                # start attacking
+                 self.start_attack(game_surface, display_surface)
+
+
+class Lightning_attack():
+    def __init__(self):
+        self.epicenter = (0, 0)
+        self.dist_from_player = 200
+        self.damage = 50
+        self.shape_poligon = None
+        self.world_poligon = None
+        self.particles_count = 20
+        self.particles_list = []
+        self.delay = 2000  # in milliseconds
+        self.delay_cooldown = 0
+        self.duration = 200
+        self.duration_cooldown = 0
+        self.offset = None
+
+    def update(self, player_pos, list_of_enemies):
+
+        # update collision loc
+        if self.offset is None:
+            self.offset = player_pos
+        elif self.shape_poligon and self.world_poligon:
+            for i, point in enumerate(self.shape_poligon):
+                self.world_poligon[i] = point[0] - player_pos[0] + self.offset[0], point[1] - player_pos[1] + self.offset[1]
+                for enemy in list_of_enemies:
+                    if polygon_rect_collision(self.world_poligon, enemy.rect):
+                        enemy.hit(self.damage)
+
+
+        if pygame.time.get_ticks() - self.duration_cooldown > self.duration:
+            self.offset = None
+            self.world_poligon = None
+
+    def draw(self, game_surface):
+        if self.world_poligon and DEBUG:
+            pygame.draw.circle(game_surface, (200, 200, 0), self.epicenter, 2)
+
+            pygame.draw.polygon(game_surface, (255, 0, 0), self.world_poligon, 1)
+
+    def start_attack(self, game_surface, display_surface):
+        dir_vect = pygame.Vector2(pygame.mouse.get_pos()[0] - display_surface.get_width()/2, pygame.mouse.get_pos()[1] - display_surface.get_height()/2)
+        if dir_vect.length() > 0:
+            # do math
+            dir_vect = dir_vect.normalize()
+            self.epicenter = (game_surface.get_width()/2 + dir_vect.x * self.dist_from_player, game_surface.get_height()/2 + dir_vect.y * self.dist_from_player)
+            # calculate collision poligon
+            centre = (game_surface.get_width()/2, game_surface.get_height()/2)
+            self.shape_poligon = [centre,
+                                  self.epicenter,
+                                  centre]
+
+            self.world_poligon = list(self.shape_poligon)
+
+
+            # do delay
+            self.delay_cooldown = pygame.time.get_ticks()
+            self.duration_cooldown = pygame.time.get_ticks()
+
+    def input(self, game_surface, display_surface):
+        if pygame.time.get_ticks() - self.delay_cooldown > self.delay:
+            if pygame.mouse.get_pressed()[0]:
+                # start attacking
+                 self.start_attack(game_surface, display_surface)
+
+
+class Water_attack():
+    def __init__(self):
+        self.epicenter = (0, 0)
+        self.dist_from_player = 3
+        self.damage = 30
+        self.projectiles = []  #format - pos, dir
+        self.projectile_size = 4
+        self.projectile_speed = 5
+        self.particles_count = 20
+        self.particles_list = []
+        self.delay = 500  # in milliseconds
+        self.delay_cooldown = 0
+        self.duration = 4
+        self.duration_cooldown = 0
+        self.offset = None
+
+    def update(self, player_pos, list_of_enemies):
+
+        # update collision loc
+        if self.offset is None:
+            self.offset = player_pos
+        for projectile in self.projectiles:
+            #move them
+            projectile[0][0] = projectile[0][0] + projectile[1][0] - player_pos[0] + self.offset[0]
+            projectile[0][1] = projectile[0][1] + projectile[1][1] - player_pos[1] + self.offset[1]
+
+            for enemy in list_of_enemies:
+                if circle_rect_collision(projectile[0], self.projectile_size, enemy.rect):
+                    enemy.hit(self.damage)
+
+        if player_pos[0] - self.offset[0] or player_pos[1] - self.offset[1]:
+            self.offset = player_pos
+
+
+
+    def draw(self, game_surface):
+        if DEBUG:
+            pygame.draw.circle(game_surface, (200, 200, 0), self.epicenter, 2)
+            for projectile in self.projectiles:
+                pygame.draw.circle(game_surface, (255, 0, 0), projectile[0], self.projectile_size, 1)
+
+    def start_attack(self, game_surface, display_surface):
+        dir_vect = pygame.Vector2(pygame.mouse.get_pos()[0] - display_surface.get_width()/2, pygame.mouse.get_pos()[1] - display_surface.get_height()/2)
+        if dir_vect.length() > 0:
+            # do math
+            dir_vect = dir_vect.normalize()
+            self.epicenter = (game_surface.get_width()/2 + dir_vect.x * self.dist_from_player, game_surface.get_height()/2 + dir_vect.y * self.dist_from_player)
+
+            # calculate collision poligon
+            self.projectiles.append((list(self.epicenter), dir_vect.copy()))
+
+
+            # do delay
+            self.delay_cooldown = pygame.time.get_ticks()
+            self.duration_cooldown = pygame.time.get_ticks()
+
+    def input(self, game_surface, display_surface):
+        if pygame.time.get_ticks() - self.delay_cooldown > self.delay:
+            if pygame.mouse.get_pressed()[0]:
+                # start attacking
+                 self.start_attack(game_surface, display_surface)
+
+
+class Player(pygame.sprite.Sprite):
+    def __init__(self, sprite, dile:Ability_dile):
+        pygame.sprite.Sprite.__init__(self)
+        self.sprite = sprite
+        self.rect = self.sprite.get_rect()
+        self.rect.center = (0, 0)
+        self.x, self.y = (0, 0 )
+        self.Dile = dile
+
+        #health
+        self.max_health = 100
+        self.health = self.max_health
+        self.shields = 1
+
+        #attacking
+        self.attacks = [Fire_attack(), Earth_attack(), Water_attack(), Lightning_attack()]
+
+        self.attack_index = 1
+
+    def draw(self, game_surface:pygame.surface.Surface, display_surface):
+        game_surface.blit(self.sprite, (game_surface.get_width()/2 - self.sprite.width/2, game_surface.get_height()/2 - self.sprite.height/2))
+
+        for attack in self.attacks:
+            if attack:
+                attack.draw(game_surface)
+
+    def update(self, game_surface, display_surface, dt, enemies):
+        #input
+
+        keys = pygame.key.get_pressed()
+        speed = 50
+
+        if keys[pygame.K_w]:
+            self.y -= speed * dt
+        if keys[pygame.K_s]:
+            self.y += speed * dt
+        if keys[pygame.K_a]:
+            self.x -= speed * dt
+        if keys[pygame.K_d]:
+            self.x += speed * dt
+
+        self.rect.center = (self.x, self.y)
+
+        # select correct attack
+        if self.Dile.angle > -2*math.pi/3 and self.Dile.angle < -math.pi/3:
+            self.attack_index = 0
+            #print("fire")
+
+        elif self.Dile.angle > -math.pi/6 and self.Dile.angle < math.pi/6:
+            self.attack_index = 1
+            #print("earth")
+
+        elif self.Dile.angle < 2*math.pi/3 and self.Dile.angle > math.pi/3:
+            self.attack_index = 2
+            #print("water")
+
+        elif self.Dile.angle < -5*math.pi/6 or self.Dile.angle > 5*math.pi/6:
+            self.attack_index = 3
+            #print("light")
+
+
+        for attack in self.attacks:
+            if attack:
+                attack.update(self.rect.center, enemies)
+
+        self.attacks[self.attack_index].input(game_surface, display_surface)
+
+
+class Base_enemy(pygame.sprite.Sprite):
+    def __init__(self, pos:tuple, sprite):
+        pygame.sprite.Sprite.__init__(self)
+        self.sprite = sprite
+        self.rect = self.sprite.get_rect()
+        self.rect.center = pos
+
+    def draw(self, game_surface, display_surface, offset):
+        game_surface.blit(self.sprite, (self.rect.x - offset[0], self.rect.y - offset[1]))
+
+    def hit(self, damage):
+        print(damage)
