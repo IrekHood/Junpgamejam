@@ -101,6 +101,7 @@ def circle_rect_collision(circle_pos, radius, rect: pygame.Rect):
 
     return (dx * dx + dy * dy) <= radius * radius
 
+
 def angle_from_vector(vector):
     angle = math.degrees(math.atan2(-vector.y, vector.x))
     return angle % 360

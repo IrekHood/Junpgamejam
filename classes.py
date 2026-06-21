@@ -539,6 +539,8 @@ class Water_attack():
         # update collision loc
         if self.offset is None:
             self.offset = player_pos
+
+
         for projectile in self.projectiles:
             #move them
             projectile[0][0] = projectile[0][0] + projectile[1][0] - player_pos[0] + self.offset[0]
@@ -551,6 +553,12 @@ class Water_attack():
             for enemy in list_of_enemies:
                 if circle_rect_collision(projectile[0], self.projectile_size, enemy.rect):
                     enemy.hit(self.damage)
+                    for i in range(10):
+                        self.particles_list.append(SplashParticle(list(projectile[0]), random.randint(32, 47), 2, random.randint(10, 20),
+                               dir1=0, dir2=360, color=self.projectile_color, scndcolor=self.projectile_outline,
+                               change_color=True))
+                    if projectile in self.projectiles:
+                        self.projectiles.remove(projectile)
 
         self.manage_particles(player_pos, dt)
 
@@ -601,7 +609,7 @@ class Player(pygame.sprite.Sprite):
         self.sprite = sprite
         self.rect = self.sprite.get_rect()
         self.rect.center = (0, 0)
-        self.x, self.y = (0, 0 )
+        self.x, self.y = (0, 0)
         self.Dile = dile
 
         #health
@@ -662,6 +670,10 @@ class Player(pygame.sprite.Sprite):
 
         self.attacks[self.attack_index].input(game_surface, display_surface)
 
+    def hit(self, damage):
+        print("hit")
+
+
 
 class Base_enemy(pygame.sprite.Sprite):
     def __init__(self, pos:tuple, sprite):
@@ -669,9 +681,246 @@ class Base_enemy(pygame.sprite.Sprite):
         self.sprite = sprite
         self.rect = self.sprite.get_rect()
         self.rect.center = pos
+        self.x, self.y = pos
+        self.speed = 15
+        self.offset = [0, 0]
+        self.particle_color = (222, 97, 20)
+
+        self.max_health = 100
+        self.health = self.max_health
+
+        self.damage = 10
+
+        self.knockback_dir = pygame.math.Vector2(0, 0)
+        self.strenght = 0
+        self.knockback_drag = 2
+        self.game_surf = pygame.Surface((self.rect.width, self.rect.height))
+
+
+
+    def move_toward_player(self, game_surface, dt, player):
+        self.offset[0] -= player.x
+        self.offset[1] -= player.y
+
+        direction = pygame.Vector2(game_surface.get_width()/2 - self.rect.center[0], game_surface.get_height()/2 - self.rect.center[1])
+        if direction.length() > 0: # !!!! has an edge-case, if enemy gets to the middle of the screen, it stops moving
+
+            direction = direction.normalize()
+
+            #move use floats for better precition
+            self.x, self.y = self.x + direction.x * self.speed * dt + self.offset[0], self.y + direction.y * self.speed * dt + self.offset[1]
+
+            # knockback
+            if self.strenght > 0:
+
+                self.x += self.knockback_dir.x * self.strenght * dt
+                self.y += self.knockback_dir.y * self.strenght * dt
+                self.strenght = max(self.strenght - self.knockback_drag, 0)
+
+
+
+            # actual move
+            self.rect.center = (self.x, self.y)
+
+
+    def update(self, game_surface, display_surface, dt, enemies, player):
+
+        self.game_surf = game_surface
+
+        self.move_toward_player(game_surface, dt, player)
+        self.offset = [player.x, player.y]
+
+        rect = player.rect
+        rect.center = (game_surface.get_width() / 2, game_surface.get_height() / 2)
+
+        if self.rect.colliderect(rect):
+            player.hit(self.damage)
 
     def draw(self, game_surface, display_surface, offset):
-        game_surface.blit(self.sprite, (self.rect.x - offset[0], self.rect.y - offset[1]))
+        game_surface.blit(self.sprite, (self.rect.x, self.rect.y))
+        if DEBUG:
+            pygame.draw.rect(game_surface, (255, 0, 0), self.rect, 1)
 
     def hit(self, damage):
-        print(damage)
+        self.knockback_dir = pygame.math.Vector2(-(self.game_surf.get_width()/2 - self.x), -(self.game_surf.get_height()/2 - self.y)).normalize()
+        self.strenght = 60
+
+
+class Walker_enemy(Base_enemy):
+    def __init__(self, pos:tuple, sprite):
+        super().__init__(pos, sprite)
+
+
+class Runner_enemy(Base_enemy):
+    def __init__(self, pos:tuple, sprite):
+        super().__init__(pos, sprite)
+        self.speed = 30
+        self.max_health = 65
+
+
+class Shooter_enemy(Base_enemy):
+    def __init__(self, pos:tuple, sprite):
+        super().__init__(pos, sprite)
+        self.shoot_radius = 50
+        self.shooting = False
+        self.shoot_timer = 0
+        self.shoot_length = 1400
+
+        self.bullets = []  # format ..., [pos, dir], ...
+        self.bullet_speed = 60
+        self.bullet_size = 3
+
+        self.original_speed = self.speed
+
+        self.bullet_damage = 20
+
+    def update(self, game_surface, display_surface, dt, enemies, player):
+
+        self.game_surf = game_surface
+
+        if math.dist((game_surface.get_width()/2, game_surface.get_height()/2), self.rect.center) < self.shoot_radius and not self.shooting:
+            self.speed = 3
+            if pygame.time.get_ticks() - self.shoot_timer > self.shoot_length:
+                self.shoot(game_surface)
+        else:
+            self.speed = self.original_speed
+
+        if pygame.time.get_ticks() - self.shoot_timer > self.shoot_length:
+            self.shooting = False
+
+        self.move_toward_player(game_surface, dt, player)
+
+        rect = player.rect
+        rect.center = (game_surface.get_width() / 2, game_surface.get_height() / 2)
+
+        for bullet in self.bullets:
+            bullet[0][0] = bullet[0][0] + bullet[1][0] * dt * self.bullet_speed + self.offset[0]
+            bullet[0][1] = bullet[0][1] + bullet[1][1] * dt * self.bullet_speed + self.offset[1]
+            if circle_rect_collision(bullet[0], self.bullet_size, rect):
+                player.hit(self.bullet_damage)
+
+        self.offset = [player.x, player.y]
+
+        if self.rect.colliderect(rect):
+            player.hit(self.damage)
+
+
+    def draw(self, game_surface, display_surface, offset):
+
+        game_surface.blit(self.sprite, (self.rect.x, self.rect.y))
+
+
+
+        if DEBUG:
+            pygame.draw.rect(game_surface, (255, 0, 0), self.rect, 1)
+            pygame.draw.circle(game_surface, (255, 0, 0), self.rect.center, self.shoot_radius, 1)
+            for bullet in self.bullets:
+                pygame.draw.circle(game_surface, (255, 0, 0), bullet[0], self.bullet_size, 1)
+
+    def shoot(self, game_surface):
+        self.shooting = True
+        self.shoot_timer = pygame.time.get_ticks()
+
+        bullet_direction = pygame.Vector2(game_surface.get_width()/2 - self.rect.center[0], game_surface.get_height()/2 - self.rect.center[1]).normalize()
+
+        self.bullets.append([list(self.rect.center), bullet_direction])
+
+
+class Big_enemy(Base_enemy):
+    def __init__(self, pos:tuple, sprite):
+        super().__init__(pos, sprite)
+        self.speed = 10
+        self.max_health = 300
+
+        self.damage = 20
+
+
+class Laser_enemy(Base_enemy):
+    def __init__(self, pos:tuple, sprite):
+        super().__init__(pos, sprite)
+        self.speed = 20
+        self.health = 50
+
+        self.laser_timer = 0
+        self.laser_delay = 0
+        self.shooting = False
+        self.dir_vector = pygame.Vector2(0, 0)
+
+        self.pre_shoot_timer = 0
+        self.pre_shoot_delay = 800
+
+        self.charging = False
+        self.shoot_offset = (0, 0)
+
+        self.laser_damage = 35
+
+        self.shoot_radius = 50
+
+        self.original_speed = self.speed
+
+        self.viz_frames = 0
+        self.laser_color = (250, 0, 0)
+        self.inside_color = (255, 250, 250)
+
+    def update(self, game_surface, display_surface, dt, enemies, player):
+
+        self.game_surf = game_surface
+
+        if math.dist((game_surface.get_width()/2, game_surface.get_height()/2), self.rect.center) < self.shoot_radius or self.charging:
+            self.speed = 0
+            if pygame.time.get_ticks() - self.laser_timer > self.laser_delay:
+                if not self.charging:
+                    self.dir_vector = pygame.Vector2(
+                        (game_surface.get_width() / 2 - self.rect.centerx),
+                        game_surface.get_height() / 2 - self.rect.centery).normalize()
+
+                    self.pre_shoot_timer = pygame.time.get_ticks()
+                self.charging = True
+                if pygame.time.get_ticks() - self.pre_shoot_timer > self.pre_shoot_delay:
+                    self.shoot(game_surface)
+            else:
+                self.charging = False
+        else:
+            if not self.charging:
+                self.speed = self.original_speed
+
+
+        self.move_toward_player(game_surface, dt, player)
+
+
+        self.offset = [player.x, player.y]
+
+        # hitting
+
+        rect = player.rect
+        rect.center = (game_surface.get_width() / 2, game_surface.get_height() / 2)
+
+        if self.viz_frames:
+            if polygon_rect_collision((self.rect.center, (self.rect.centerx + self.dir_vector[0] * 200, self.rect.centery + self.dir_vector[1] * 200), self.rect.center), rect):
+                player.hit(self.laser_damage)
+
+        if self.rect.colliderect(rect):
+            player.hit(self.damage)
+
+    def draw(self, game_surface, display_surface, offset):
+
+        game_surface.blit(self.sprite, (self.rect.x, self.rect.y))
+
+        if self.charging:
+            pygame.draw.line(game_surface, self.laser_color, self.rect.center, (self.rect.centerx + self.dir_vector[0] * 200, self.rect.centery + self.dir_vector[1] * 200), 1)
+
+        if self.viz_frames > 0:
+            self.viz_frames -= 1
+            pygame.draw.line(game_surface, self.laser_color, self.rect.center, (self.rect.centerx + self.dir_vector[0] * 200, self.rect.centery + self.dir_vector[1] * 200), 3)
+            pygame.draw.line(game_surface, self.inside_color, self.rect.center, (self.rect.centerx + self.dir_vector[0] * 200, self.rect.centery + self.dir_vector[1] * 200), 1)
+
+
+        if DEBUG:
+            pygame.draw.rect(game_surface, (255, 0, 0), self.rect, 1)
+            pygame.draw.circle(game_surface, (255, 0, 0), self.rect.center, self.shoot_radius, 1)
+
+    def shoot(self, game_surface):
+        self.laser_timer = pygame.time.get_ticks()
+        self.pre_shoot_timer = pygame.time.get_ticks()
+        self.laser_delay = 2000
+        self.viz_frames = 30

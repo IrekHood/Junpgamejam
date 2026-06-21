@@ -23,6 +23,10 @@ cover_radius = 32
 player_sprite = pygame.image.load('assets/player.png')
 
 enemy_sprite = pygame.image.load('assets/enemy.png')
+enemy_speed_sprite = pygame.image.load('assets/enemy_speed.png')
+enemy_shooter_sprite = pygame.image.load('assets/enemy_shooter.png')
+enemy_sniper_sprite = pygame.image.load('assets/enemy_sniper.png')
+enemy_big_sprite = pygame.transform.scale_by(pygame.image.load('assets/enemy_big.png'), 2)
 
 map_sprite = pygame.image.load('assets/map.png')
 
@@ -33,7 +37,11 @@ Disc = Ability_dile(disc_sprite, cover_radius)
 Player = Player(player_sprite, Disc)
 
 #enemies
-enemy_list = [Base_enemy((192/3, 108/3), enemy_sprite)]
+enemy_list = [Walker_enemy((20, 20), enemy_sprite),
+              Runner_enemy((60, 10), enemy_speed_sprite),
+              Shooter_enemy((10, 50), enemy_shooter_sprite),
+              Big_enemy((100, 100), enemy_big_sprite),
+              Laser_enemy((150, 100), enemy_sniper_sprite)]
 
 # map
 Map = Map(map_sprite, 0)
@@ -59,6 +67,8 @@ while running:
     Disc.update(game_surface, display_surface)
     Player.update(game_surface, display_surface, dt, enemy_list)
     Map.update(Player.rect.center)
+    for enemy in enemy_list:
+        enemy.update(game_surface, display_surface, dt, enemy_list, Player)
 
 
     # render ------------------------------------------------------------------------------------------------------------------------
