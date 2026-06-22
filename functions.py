@@ -154,3 +154,6 @@ def point_in_polygon(point, polygon):
         j = i
 
     return inside
+
+def darken_color(color, factor):
+    return color[0] * factor, color[1] * factor, color[2] * factor

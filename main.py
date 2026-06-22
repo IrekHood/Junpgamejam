@@ -17,10 +17,8 @@ running = True
 dt = 0
 
 # load sprites
-disc_sprite = pygame.image.load('assets/circle.png')
-cover_radius = 32
-
-player_sprite = pygame.image.load('assets/player.png')
+disc_sprite = pygame.image.load('assets/disc.png')
+cover_radius = 47/2
 
 enemy_sprite = pygame.image.load('assets/enemy.png')
 enemy_speed_sprite = pygame.image.load('assets/enemy_speed.png')
@@ -34,14 +32,17 @@ map_sprite = pygame.image.load('assets/map.png')
 Disc = Ability_dile(disc_sprite, cover_radius)
 
 # player
-Player = Player(player_sprite, Disc)
+Player = Player( Disc)
 
 #enemies
-enemy_list = [Walker_enemy((20, 20), enemy_sprite),
-              Runner_enemy((60, 10), enemy_speed_sprite),
-              Shooter_enemy((10, 50), enemy_shooter_sprite),
-              Big_enemy((100, 100), enemy_big_sprite),
-              Laser_enemy((150, 100), enemy_sniper_sprite)]
+enemy_list = [Walker_enemy((0, 0)),
+              Walker_enemy((100, 100)),
+              Walker_enemy((0, 100)),
+              Walker_enemy((100, 0)),
+              Big_enemy((50, 50)),
+              Big_enemy((200, 150)),
+              Runner_enemy((200, 200))
+              ]
 
 # map
 Map = Map(map_sprite, 0)
