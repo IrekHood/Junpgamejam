@@ -683,9 +683,9 @@ class Player(pygame.sprite.Sprite):
                 pygame.draw.circle(game_surface, (150, 150, 150), (game_surface.get_width()/2, game_surface.get_height()/2), self.rect.width)
 
             if pygame.time.get_ticks() - self.invincibility_timer > self.invincibility_delay:
-                pygame.draw.circle(game_surface, self.outline_color, (game_surface.get_width()/2, game_surface.get_height()/2), self.rect.width, 1)
-            else:
                 pygame.draw.circle(game_surface, (0, 0, 0), (game_surface.get_width()/2, game_surface.get_height()/2), self.rect.width, 1)
+            else:
+                pygame.draw.circle(game_surface, self.outline_color, (game_surface.get_width()/2, game_surface.get_height()/2), self.rect.width, 1)
 
 
         for attack in self.attacks:
@@ -907,10 +907,21 @@ class Base_enemy():
                 self.y += self.knockback_dir.y * self.strenght * dt
                 self.strenght = max(self.strenght - self.knockback_drag, 0)
 
+        else:
+            print(self.offset)
+            self.x += self.offset[0]
+            self.y += self.offset[1]
+
+            # knockback
+            if self.strenght > 0:
+
+                self.x += self.knockback_dir.x * self.strenght * dt
+                self.y += self.knockback_dir.y * self.strenght * dt
+                self.strenght = max(self.strenght - self.knockback_drag, 0)
 
 
-            # actual move
-            self.rect.center = (self.x, self.y)
+        # actual move
+        self.rect.center = (self.x, self.y)
 
     def update(self, game_surface, display_surface, dt, enemies, player):
 
