@@ -578,7 +578,6 @@ class Water_attack():
             projectile[0][0] = projectile[0][0] + projectile[1][0] * self.projectile_speed * dt + self.offset[0]
             projectile[0][1] = projectile[0][1] + projectile[1][1] * self.projectile_speed * dt + self.offset[1]
 
-            print(projectile[0])
 
             #spawn some particles
             self.create_particles(projectile[0], projectile[1])
@@ -670,6 +669,12 @@ class Player(pygame.sprite.Sprite):
         self.current_attack = self.attack_index
         self.enhanced_attack = None
 
+        # arena
+        self.arena_radius = 284
+
+        self.invincibility_delay = 500
+        self.invincibility_timer = 0
+
     def draw(self, game_surface:pygame.surface.Surface, display_surface):
         if self.alive:
             if self.attack_index != 4:
@@ -677,7 +682,11 @@ class Player(pygame.sprite.Sprite):
             else:
                 pygame.draw.circle(game_surface, (150, 150, 150), (game_surface.get_width()/2, game_surface.get_height()/2), self.rect.width)
 
-            pygame.draw.circle(game_surface, self.outline_color, (game_surface.get_width()/2, game_surface.get_height()/2), self.rect.width, 1)
+            if pygame.time.get_ticks() - self.invincibility_timer > self.invincibility_delay:
+                pygame.draw.circle(game_surface, self.outline_color, (game_surface.get_width()/2, game_surface.get_height()/2), self.rect.width, 1)
+            else:
+                pygame.draw.circle(game_surface, (0, 0, 0), (game_surface.get_width()/2, game_surface.get_height()/2), self.rect.width, 1)
+
 
         for attack in self.attacks:
             if attack:
@@ -776,8 +785,7 @@ class Player(pygame.sprite.Sprite):
             if self.attack_index != 4:
 
                 # fade inside of player if on delay
-                if pygame.time.get_ticks() - self.attacks[self.attack_index].delay_cooldown - self.attacks[
-                    self.attack_index].delay_bonus < self.attacks[self.attack_index].delay:
+                if pygame.time.get_ticks() - self.attacks[self.attack_index].delay_cooldown - self.attacks[self.attack_index].delay_bonus < self.attacks[self.attack_index].delay:
                     self.fade_faktor = 0.5
                 else:
                     self.fade_faktor = 1
@@ -801,15 +809,24 @@ class Player(pygame.sprite.Sprite):
 
                     self.current_attack = self.attack_index
 
+        # make sure player stays in arena
+        if math.dist((self.x, self.y), (0, 0)) + self.rect.width + 1 > self.arena_radius: # +1 because magic
+            pushback_direction = pygame.Vector2(-self.x, -self.y).normalize()
+            pushback_amount = (math.dist((self.x, self.y), (0, 0)) + self.rect.width + 1) - self.arena_radius
+            self.x += pushback_direction.x * pushback_amount
+            self.y += pushback_direction.y * pushback_amount
+
         # manage positioning based on input
         self.rect.center = (self.x, self.y)
 
 
     def hit(self, damage, inicialisaord):
-        self.health -= damage
-        if self.health <= 0:
-            self.health = 0
-            self.alive = False
+        if pygame.time.get_ticks() - self.invincibility_timer > self.invincibility_delay:
+            self.invincibility_timer = pygame.time.get_ticks()
+            self.health -= damage
+            if self.health <= 0:
+                self.health = 0
+                self.alive = False
 
 
 
