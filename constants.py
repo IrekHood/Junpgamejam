@@ -1,1 +1,2 @@
 DEBUG = False
+OUTLINE_COLOR = (255, 218, 69)

@@ -157,3 +157,12 @@ def point_in_polygon(point, polygon):
 
 def darken_color(color, factor):
     return color[0] * factor, color[1] * factor, color[2] * factor
+
+
+def check_any_button(events):
+    for event in events:
+        if event.type in (pygame.KEYDOWN,
+                           pygame.MOUSEBUTTONDOWN,
+                           pygame.JOYBUTTONDOWN):
+            return True
+    return False

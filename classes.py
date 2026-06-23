@@ -1253,3 +1253,45 @@ class Laser_enemy(Base_enemy):
         self.pre_shoot_timer = pygame.time.get_ticks()
         self.laser_delay = 2000
         self.viz_frames = 30
+
+
+class Button():
+    def __init__(self, x, y, text, font):
+
+        self.font = font
+        self.text = text
+        self.text_surface = font.render(self.text, False, (0, 0, 0))
+        self.padding = 4
+
+        self.surface = pygame.Surface((self.text_surface.get_width() + self.padding * 2, self.text_surface.get_height() + self.padding * 2))
+
+        self.rect = self.surface.get_rect()
+        self.rect.center = x, y
+
+        self.color = (200, 100, 100)
+        self.hover_color = (200, 150, 150)
+        self.outline_color = (0, 0, 0)
+
+
+    def manage(self, blit_surface, scalar=1, just_clicked=False):
+
+        return_val = False
+        self.surface.fill(self.color)
+
+        scaled_rect = pygame.Rect(self.rect.x * scalar, self.rect.y * scalar, self.rect.width * scalar, self.rect.height * scalar)
+
+        if scaled_rect.collidepoint(pygame.mouse.get_pos()):
+            self.surface.fill(self.hover_color)
+            if just_clicked:                 # <-- was pygame.mouse.get_pressed()[0]
+                return_val = self.clic()
+
+        self.surface.blit(self.text_surface, (self.padding, self.padding))
+
+        pygame.draw.rect(self.surface, self.outline_color, (0, 0, self.rect.width, self.rect.height), 2)
+
+        blit_surface.blit(self.surface, (self.rect.x, self.rect.y))
+
+        return return_val
+
+    def clic(self):
+        return True
